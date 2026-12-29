@@ -163,16 +163,23 @@ export function createMcpStdioClient(params: McpStdioClientParams): McpStdioClie
   function beginShutdown(): void {
     shutdown ??= import("./mcp-client-lifecycle.js")
       .then(({ disposeMcpClient }) =>
-        disposeMcpClient({
-          client: protocol,
-          transport,
-          transportType: "stdio",
-          detachStderr: () => transport.stderr.off("data", onStderr),
-          onCleanupError: (error) => {
-            materializeErrorStack(error);
-            cleanupError = error;
+        disposeMcpClient(
+          {
+            client: protocol,
+            transport,
+            transportType: "stdio",
+            detachStderr: () => transport.stderr.off("data", onStderr),
+            onCleanupError: (error) => {
+              materializeErrorStack(error);
+              cleanupError = error;
+            },
           },
-        }),
+          // kaiwu 定制：关闭宽限可经 CUA_MCP_SHUTDOWN_GRACE_MS 注入（kaiwu-mate
+          // supervisor 注入 5min）。会话关闭时 sidecar 可能还有在途审批（分钟级），
+          // 过短宽限会截断等待——决策永远落不了地。无在途时子进程 stdin EOF 立即
+          // 自退，宽限加大零成本。未注入时保持上游默认 5s。
+          Math.max(1, Number.parseInt(process.env.CUA_MCP_SHUTDOWN_GRACE_MS ?? "", 10) || 5_000),
+        ),
       )
       .then((outcome) => {
         if (outcome !== "closed") {

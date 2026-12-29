@@ -5,6 +5,7 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { logWarn } from "../logger.js";
 import type { PluginManifestRegistry } from "../plugins/manifest-registry.js";
 import { assignSafeServerNames, TOOL_NAME_SEPARATOR } from "./agent-bundle-mcp-names.js";
+import { isRecord } from "./bundle-mcp-adapter.js";
 import { loadEmbeddedAgentMcpConfig } from "./embedded-agent-mcp.js";
 import {
   partitionMcpServersByConnectionScope,
@@ -72,6 +73,19 @@ export function loadSessionMcpConfig(params: {
       filtered[serverName] = rawServer;
     }
     mcpServers = filtered;
+  }
+  // Worker-only servers (kaiwu-mate patch) are consumed exclusively by worker-engine
+  // projections (e.g. Codex thread config) and must never be spawned locally by the
+  // gateway session MCP runtime.
+  if (Object.values(mcpServers).some((server) => isRecord(server) && server.workerOnly === true)) {
+    const withoutWorkerOnly: typeof mcpServers = {};
+    for (const [serverName, rawServer] of Object.entries(mcpServers)) {
+      if (isRecord(rawServer) && rawServer.workerOnly === true) {
+        continue;
+      }
+      withoutWorkerOnly[serverName] = rawServer;
+    }
+    mcpServers = withoutWorkerOnly;
   }
   const prepareDataDirsByServer = Object.fromEntries(
     Object.entries(loaded.prepareDataDirsByServer ?? {}).filter(([serverName]) =>
