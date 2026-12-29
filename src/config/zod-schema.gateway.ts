@@ -250,6 +250,9 @@ const GatewayConfigObjectSchema = z
           .optional(),
         token: SecretInputSchema.optional().register(sensitive),
         password: SecretInputSchema.optional().register(sensitive),
+        // kaiwu 定制：信任的 loopback 浏览器 Origin 白名单（Tauri WebView 前端连
+        // 本机 Gateway 时保留自声明 scopes；详见 GatewayAuthConfig 同名字段注释）
+        trustedLoopbackOrigins: z.array(z.string().min(1)).optional(),
         allowTailscale: z.boolean().optional(),
         identityScopes: z.record(z.string().min(1), z.array(OperatorScopeSchema)).optional(),
         rateLimit: z
